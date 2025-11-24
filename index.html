@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Розрахунок Балки (Beam Calculation)</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --accent-color: #2563eb;
+            --accent-hover: #1d4ed8;
+            --border-color: #e5e7eb;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #1f2937;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            text-align: center;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .canvas-container {
+            background: var(--card-bg);
+            padding: 10px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            cursor: crosshair;
+            background-color: #fff;
+        }
+
+        .controls {
+            flex: 1;
+            min-width: 300px;
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #4b5563;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            background: #d1d5db;
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--accent-color);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background .15s ease-in-out;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: var(--accent-hover);
+        }
+
+        .value-display {
+            float: right;
+            font-weight: normal;
+            color: var(--accent-color);
+        }
+
+        .results {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 0.95rem;
+        }
+
+        .result-value {
+            font-weight: bold;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            width: 100%;
+            margin-top: 10px;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+        }
+
+        button.active {
+            background-color: #dc2626;
+        }
+        
+        .legend {
+            display: flex;
+            gap: 15px;
+            font-size: 0.8rem;
+            margin-top: 5px;
+            justify-content: center;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .color-box {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        /* Mobile adaptation */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+            canvas {
+                width: 100%;
+                height: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Балка на двох опорах (Simply Supported Beam)</h1>
+
+    <div class="container">
+        <div class="canvas-container">
+            <canvas id="beamCanvas" width="600" height="500"></canvas>
+            <div class="legend">
+                <div class="legend-item"><div class="color-box" style="background:#333"></div>Балка</div>
+                <div class="legend-item"><div class="color-box" style="background:red"></div>Епюра моментів (M)</div>
+                <div class="legend-item"><div class="color-box" style="background:green"></div>Епюра сил (Q)</div>
+                <div class="legend-item"><div class="color-box" style="background:blue"></div>Прогин (y)</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <h3>Параметри</h3>
+            
+            <div class="control-group">
+                <label>Сила (F) <span id="val-force" class="value-display">10 кН</span></label>
+                <input type="range" id="force" min="1" max="50" value="10" step="1">
+            </div>
+
+            <div class="control-group">
+                <label>Позиція сили (a) <span id="val-pos" class="value-display">2.0 м</span></label>
+                <input type="range" id="position" min="0" max="100" value="50">
+            </div>
+
+            <div class="control-group">
+                <label>Довжина балки (L) <span id="val-len" class="value-display">4.0 м</span></label>
+                <input type="range" id="length" min="2" max="10" value="4" step="0.5">
+            </div>
+
+            <div class="control-group">
+                <label>Висота перерізу (h) <span id="val-height" class="value-display">20 см</span></label>
+                <input type="range" id="height" min="10" max="50" value="20" step="1">
+            </div>
+
+            <div class="control-group">
+                <label>Ширина перерізу (b) <span id="val-width" class="value-display">10 см</span></label>
+                <input type="range" id="width" min="5" max="30" value="10" step="1">
+            </div>
+
+            <button id="animBtn">⏯ Анімувати рух навантаження</button>
+
+            <div class="results">
+                <h3>Результати розрахунку</h3>
+                <div class="result-item">
+                    <span>Реакція опори R1:</span>
+                    <span id="res-r1" class="result-value">5.00 кН</span>
+                </div>
+                <div class="result-item">
+                    <span>Реакція опори R2:</span>
+                    <span id="res-r2" class="result-value">5.00 кН</span>
+                </div>
+                <div class="result-item">
+                    <span>Макс. Момент (Mmax):</span>
+                    <span id="res-moment" class="result-value">10.00 кН·м</span>
+                </div>
+                <div class="result-item">
+                    <span>Макс. Напруження (σ):</span>
+                    <span id="res-stress" class="result-value">15.00 МПа</span>
+                </div>
+                <div class="result-item">
+                    <span>Макс. Прогин (f):</span>
+                    <span id="res-deflection" class="result-value">0.42 мм</span>
+                </div>
+            </div>
+            <p style="font-size: 0.8em; color: #666; margin-top: 10px;">
+                * Модуль пружності (E) прийнято для сталі: 210 ГПа.<br>
+                * Прогин на екрані візуально збільшено в 500 разів.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('beamCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Inputs
+        const inpForce = document.getElementById('force');
+        const inpPos = document.getElementById('position'); // 0 to 100%
+        const inpLength = document.getElementById('length');
+        const inpHeight = document.getElementById('height');
+        const inpWidth = document.getElementById('width');
+        const btnAnim = document.getElementById('animBtn');
+
+        // Displays
+        const dForce = document.getElementById('val-force');
+        const dPos = document.getElementById('val-pos');
+        const dLen = document.getElementById('val-len');
+        const dHeight = document.getElementById('val-height');
+        const dWidth = document.getElementById('val-width');
+
+        // Results
+        const rR1 = document.getElementById('res-r1');
+        const rR2 = document.getElementById('res-r2');
+        const rMoment = document.getElementById('res-moment');
+        const rStress = document.getElementById('res-stress');
+        const rDeflection = document.getElementById('res-deflection');
+
+        // Physical Constants
+        const E_STEEL = 210e9; // Pa (N/m^2)
+
+        // State
+        let isAnimating = false;
+        let animationDirection = 1;
+        let animId;
+
+        // Configuration for Drawing
+        const MARGIN_X = 50;
+        const BEAM_Y = 100;
+        const DIAGRAM_Q_Y = 220;
+        const DIAGRAM_M_Y = 380;
+        const SCALE_DEFLECTION = 2000; // Visual multiplier for deflection curve
+
+        function update() {
+            // 1. Get Values
+            const F_kN = parseFloat(inpForce.value);
+            const F = F_kN * 1000; // Newtons
+            
+            const L = parseFloat(inpLength.value); // Meters
+            const percentPos = parseFloat(inpPos.value);
+            const a = (percentPos / 100) * L; // Load position from left
+            const b = L - a;
+
+            const h_cm = parseFloat(inpHeight.value);
+            const h = h_cm / 100; // Meters
+            
+            const w_cm = parseFloat(inpWidth.value);
+            const w = w_cm / 100; // Meters
+
+            // 2. Physics Calculations
+            // Reactions
+            const R1 = (F * b) / L;
+            const R2 = (F * a) / L;
+
+            // Moment of Inertia (Rectangular) I = (b*h^3)/12
+            const I = (w * Math.pow(h, 3)) / 12;
+
+            // Max Moment (under the load)
+            const M_max = (F * a * b) / L;
+
+            // Max Stress sigma = (M * y) / I, where y = h/2
+            const sigma = (M_max * (h / 2)) / I; // Pascals
+
+            // Max Deflection (Approximate location under load for simplicity in max display, 
+            // though actual max is slightly off-center if a != L/2)
+            // Exact formula under load: y = (F * a^2 * b^2) / (3 * E * I * L)
+            const deflection_max_metric = (F * Math.pow(a, 2) * Math.pow(b, 2)) / (3 * E_STEEL * I * L);
+
+            // 3. Update Text UI
+            dForce.textContent = `${F_kN} кН`;
+            dPos.textContent = `${a.toFixed(2)} м`;
+            dLen.textContent = `${L.toFixed(1)} м`;
+            dHeight.textContent = `${h_cm} см`;
+            dWidth.textContent = `${w_cm} см`;
+
+            rR1.textContent = `${(R1/1000).toFixed(2)} кН`;
+            rR2.textContent = `${(R2/1000).toFixed(2)} кН`;
+            rMoment.textContent = `${(M_max/1000).toFixed(2)} кН·м`;
+            rStress.textContent = `${(sigma/1e6).toFixed(2)} МПа`;
+            rDeflection.textContent = `${(deflection_max_metric * 1000).toFixed(2)} мм`;
+
+            // 4. Draw Canvas
+            draw(L, a, F_kN, R1, R2, M_max, E_STEEL, I, h);
+        }
+
+        function draw(L, a, F_kN, R1, R2, M_max, E, I, h) {
+            // Clear Canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Scaling Factors for Canvas
+            const availableWidth = canvas.width - (MARGIN_X * 2);
+            const pixelsPerMeter = availableWidth / L;
+            const beamStart = MARGIN_X;
+            const beamEnd = MARGIN_X + (L * pixelsPerMeter);
+            const loadX = MARGIN_X + (a * pixelsPerMeter);
+
+            // --- 1. DRAW BEAM & SUPPORTS ---
+            
+            // Draw Deflected Shape (Exaggerated)
+            ctx.beginPath();
+            ctx.strokeStyle = "blue";
+            ctx.lineWidth = 3;
+            ctx.moveTo(beamStart, BEAM_Y);
+            
+            // Calculate deflection curve points
+            for (let i = 0; i <= availableWidth; i++) {
+                let x_calc = (i / availableWidth) * L; // real x in meters
+                let y_deflection = 0;
+
+                // Beam deflection formulas
+                const b = L - a;
+                const forceN = F_kN * 1000;
+                
+                if (x_calc <= a) {
+                    y_deflection = (forceN * b * x_calc) / (6 * L * E * I) * (Math.pow(L, 2) - Math.pow(b, 2) - Math.pow(x_calc, 2));
+                } else {
+                    y_deflection = (forceN * a * (L - x_calc)) / (6 * L * E * I) * (Math.pow(L, 2) - Math.pow(a, 2) - Math.pow(L - x_calc, 2));
+                }
+
+                // Add to BEAM_Y (positive y is down in canvas)
+                ctx.lineTo(beamStart + i, BEAM_Y + (y_deflection * SCALE_DEFLECTION));
+            }
+            ctx.stroke();
+
+            // Draw Neutral Axis (Static Beam)
+            ctx.beginPath();
+            ctx.strokeStyle = "#999";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+            ctx.moveTo(beamStart, BEAM_Y);
+            ctx.lineTo(beamEnd, BEAM_Y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Supports
+            drawSupport(beamStart, BEAM_Y, 'pin');
+            drawSupport(beamEnd, BEAM_Y, 'roller');
+
+            // Load Arrow
+            drawArrow(loadX, BEAM_Y - 60, loadX, BEAM_Y, "red", `F=${F_kN}кН`);
+
+            // Labels
+            ctx.fillStyle = "black";
+            ctx.font = "12px Arial";
+            ctx.fillText("R1", beamStart - 10, BEAM_Y + 25);
+            ctx.fillText("R2", beamEnd - 10, BEAM_Y + 25);
+
+
+            // --- 2. DRAW SHEAR FORCE DIAGRAM (Q) ---
+            const Q_SCALE = 4; // pixels per kN
+            const zeroQ = DIAGRAM_Q_Y;
+            
+            ctx.fillStyle = "#000";
+            ctx.fillText("Епюра Q (кН)", 10, zeroQ - 40);
+            
+            // Axis
+            ctx.beginPath();
+            ctx.strokeStyle = "#333";
+            ctx.lineWidth = 1;
+            ctx.moveTo(beamStart, zeroQ);
+            ctx.lineTo(beamEnd, zeroQ);
+            ctx.stroke();
+
+            // Diagram
+            ctx.fillStyle = "rgba(0, 128, 0, 0.2)";
+            ctx.strokeStyle = "green";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(beamStart, zeroQ);
+            // Up R1
+            const r1_pix = (R1/1000) * Q_SCALE;
+            ctx.lineTo(beamStart, zeroQ - r1_pix);
+            // Across to Load
+            ctx.lineTo(loadX, zeroQ - r1_pix);
+            // Down F
+            const r2_pix = (R2/1000) * Q_SCALE; // Actually Q goes down to -R2
+            ctx.lineTo(loadX, zeroQ + r2_pix);
+            // Across to End
+            ctx.lineTo(beamEnd, zeroQ + r2_pix);
+            // Up R2
+            ctx.lineTo(beamEnd, zeroQ);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Values Q
+            ctx.fillStyle = "green";
+            ctx.fillText(`+${(R1/1000).toFixed(1)}`, beamStart + 5, zeroQ - r1_pix - 5);
+            ctx.fillText(`-${(R2/1000).toFixed(1)}`, beamEnd - 30, zeroQ + r2_pix + 15);
+
+
+            // --- 3. DRAW BENDING MOMENT DIAGRAM (M) ---
+            const M_SCALE = 6; // pixels per kNm
+            const zeroM = DIAGRAM_M_Y;
+
+            ctx.fillStyle = "#000";
+            ctx.fillText("Епюра M (кН·м)", 10, zeroM - 40);
+
+            // Axis
+            ctx.beginPath();
+            ctx.strokeStyle = "#333";
+            ctx.lineWidth = 1;
+            ctx.moveTo(beamStart, zeroM);
+            ctx.lineTo(beamEnd, zeroM);
+            ctx.stroke();
+
+            // Diagram (Triangle)
+            const m_max_pix = (M_max/1000) * M_SCALE;
+            
+            ctx.fillStyle = "rgba(255, 0, 0, 0.2)";
+            ctx.strokeStyle = "red";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(beamStart, zeroM);
+            ctx.lineTo(loadX, zeroM + m_max_pix); // M is drawn downwards usually in structural engineering if tension is bottom, but standard math plots + up. Let's draw + DOWN for engineering standard or UP for math. Let's draw DOWN as is common in civil engineering for positive moment (tension bottom). 
+            // Wait, standard charts often show M positive upwards in physics, downwards in civil. 
+            // Let's stick to Positive = Down (Tension on bottom) for intuitive "sagging" match.
+            ctx.lineTo(beamEnd, zeroM);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Value M
+            ctx.fillStyle = "red";
+            ctx.fillText(`${(M_max/1000).toFixed(2)}`, loadX - 10, zeroM + m_max_pix + 15);
+
+        }
+
+        function drawSupport(x, y, type) {
+            ctx.beginPath();
+            ctx.fillStyle = "#333";
+            if (type === 'pin') {
+                ctx.moveTo(x, y);
+                ctx.lineTo(x - 10, y + 15);
+                ctx.lineTo(x + 10, y + 15);
+                ctx.fill();
+            } else {
+                ctx.arc(x, y + 8, 8, 0, Math.PI * 2);
+                ctx.stroke(); // Roller circle
+                ctx.moveTo(x - 10, y + 16);
+                ctx.lineTo(x + 10, y + 16);
+                ctx.stroke(); // Ground line
+            }
+        }
+
+        function drawArrow(fromX, fromY, toX, toY, color, label) {
+            const headlen = 10;
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+            
+            ctx.beginPath();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = color;
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(toX, toY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.lineTo(toX, toY);
+            ctx.fillStyle = color;
+            ctx.fill();
+
+            if (label) {
+                ctx.fillStyle = color;
+                ctx.font = "bold 14px Arial";
+                ctx.fillText(label, fromX + 10, fromY + 20);
+            }
+        }
+
+        // Animation Logic
+        function animateStep() {
+            if (!isAnimating) return;
+
+            let currentVal = parseFloat(inpPos.value);
+            
+            if (currentVal >= 100) animationDirection = -1;
+            if (currentVal <= 0) animationDirection = 1;
+
+            currentVal += (0.5 * animationDirection);
+            inpPos.value = currentVal;
+            update();
+
+            animId = requestAnimationFrame(animateStep);
+        }
+
+        btnAnim.addEventListener('click', () => {
+            isAnimating = !isAnimating;
+            if (isAnimating) {
+                btnAnim.textContent = "⏹ Зупинити анімацію";
+                btnAnim.classList.add('active');
+                animateStep();
+            } else {
+                btnAnim.textContent = "⏯ Анімувати рух навантаження";
+                btnAnim.classList.remove('active');
+                cancelAnimationFrame(animId);
+            }
+        });
+
+        // Event Listeners
+        [inpForce, inpPos, inpLength, inpHeight, inpWidth].forEach(el => {
+            el.addEventListener('input', update);
+        });
+
+        // Initial Draw
+        update();
+
+    </script>
+</body>
+</html>
